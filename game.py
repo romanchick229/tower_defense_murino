@@ -17,13 +17,14 @@ from settings import (
     WORLD_W, WORLD_H, ENEMY_PATH, TURRET_POSITIONS, SPAWN_POS, BASE_POS, SHOP_POS,
     SKINS, user_data, FONT_MEDIUM, FONT_SMALL, FONT_INVENTORY, FONT_LARGE,
     WHITE, BLACK, RED, GREEN, YELLOW, GRAY, ELECTRIC, GOLD_COLOR, BOSS_HP_COLOR, TURRET_ITEMS,
+    CHEAT_CODE_LENGTH,
 )
 from utils import save_user_data
 from assets import Files
 from cache import text, rotated, white_flash
 from effects import Effects
 from entities import Spider, WebProjectile
-from ui import VolumeSlider, Button
+from ui import VolumeSlider, Button, CodeBox
 from network import Multiplayer
 from interface import (
     draw_upgrade_menu, draw_artur_shop_menu, draw_pause_menu, draw_ingame_shop,
@@ -93,6 +94,21 @@ def multiplayer_game(nick, host=False, host_ip='', session=None):
     exit_button = Button(center_x - 100, center_y + 40, 200, 50, "EXIT", FONT_MEDIUM, color=RED, bg=(50, 0, 0))
     back_button = Button(0, 0, 100, 50, "BACK", FONT_MEDIUM, color=GRAY, bg=(50, 50, 50))
 
+    # Поле вводу чіт-коду та кнопка - у нижній частині меню паузи
+    code_box = CodeBox(center_x - 180, center_y + 130, 360, 50, CHEAT_CODE_LENGTH)
+    code_button = Button(center_x - 120, center_y + 190, 240, 45, "ENTER CODE", FONT_MEDIUM, color=ELECTRIC, bg=(0, 20, 50))
+    message_id = 0          # номер останньої показаної відповіді на код
+    message_timer = 0       # скільки кадрів ще показувати відповідь
+
+    def send_code():
+        """Відправляє код: хост перевіряє сам, клієнт просить хоста."""
+        if code_box.text:
+            if host:
+                session.handle_action(my_index, 'cheat', item_type=code_box.text)
+            else:
+                session.client_send({'action': 'cheat', 'item_type': code_box.text})
+            code_box.clear()
+
     # ---- Стан інтерфейсу ----
     selected_turret_pos = None      # позиція вежі, для якої відкрито меню покращення
     show_upgrade_menu = False
@@ -149,6 +165,12 @@ def multiplayer_game(nick, host=False, host_ip='', session=None):
             if paused and not in_skin_shop:
                 music_slider.handle_event(event)
                 sfx_slider.handle_event(event)
+                code_box.handle_event(event)
+                # Код відправляється клавішею Enter або кнопкою
+                if event.type == pygame.KEYDOWN and code_box.active and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    send_code()
+                if event.type == pygame.MOUSEBUTTONDOWN and code_button.clicked(event.pos):
+                    send_code()
 
             if event.type == pygame.KEYDOWN:
                 # ESC: закрити магазин -> закрити магазин Артура -> перемкнути паузу
@@ -159,6 +181,8 @@ def multiplayer_game(nick, host=False, host_ip='', session=None):
                         show_artur_shop = False
                     else:
                         paused = not paused
+                        code_box.active = False
+                        code_box.current_bg = (0, 0, 0, 0)
                         show_upgrade_menu = False
 
                 if not paused and not in_skin_shop:
@@ -490,6 +514,7 @@ def multiplayer_game(nick, host=False, host_ip='', session=None):
             spiders_copy = list(session.spiders)
             traps_copy = list(session.traps)
             webs_copy = list(session.webs)
+            codes_copy = list(session.cheat_codes)
             base_hp = session.BASE_HP
             wave = session.wave
 
@@ -518,6 +543,13 @@ def multiplayer_game(nick, host=False, host_ip='', session=None):
         screen.blit(Files.artur_shop, (SHOP_POS[0] - 75 - camera_x, SHOP_POS[1] - 75 - camera_y))
         if ((current_player['x'] - SHOP_POS[0]) ** 2 + (current_player['y'] - SHOP_POS[1]) ** 2) ** 0.5 < 150:
             screen.blit(text(FONT_SMALL, "E - SHOP", GOLD_COLOR), (SHOP_POS[0] - camera_x - 40, SHOP_POS[1] - camera_y - 100))
+
+        # Написи з чіт-кодами на землі (зникають після використання)
+        for cheat in codes_copy:
+            code_image = text(FONT_SMALL, cheat['code'], GOLD_COLOR)
+            code_rect = code_image.get_rect(center=(cheat['x'] - camera_x, cheat['y'] - camera_y))
+            pygame.draw.rect(screen, (20, 20, 30), code_rect.inflate(16, 10), border_radius=6)
+            screen.blit(code_image, code_rect)
 
         # Пастки
         # Шукаємо зміни в стані гри й створюємо нові ефекти
@@ -632,8 +664,8 @@ def multiplayer_game(nick, host=False, host_ip='', session=None):
         stats_panel_rect = pygame.Rect(10, SCREEN_HEIGHT - 165, 350, 155)
         pygame.draw.rect(screen, (0, 0, 0, 180), stats_panel_rect, border_radius=12)
         pygame.draw.rect(screen, ELECTRIC, stats_panel_rect, 2, border_radius=12)
-        screen.blit(text(FONT_MEDIUM, f"Cash: ${current_player['money']}", GREEN), (25, SCREEN_HEIGHT - 145))
-        screen.blit(text(FONT_MEDIUM, f"Wave: {wave}", YELLOW), (25, SCREEN_HEIGHT - 105))
+        screen.blit(text(FONT_MEDIUM, f"${current_player['money']}", GREEN), (25, SCREEN_HEIGHT - 155))
+        screen.blit(text(FONT_MEDIUM, f"Wave: {wave}", YELLOW), (25, SCREEN_HEIGHT - 120))
 
         # Інвентар: предмет підсвічується жовтим, якщо його кількість більша за 0
         inventory = current_player.get('inventory', {})
@@ -678,5 +710,18 @@ def multiplayer_game(nick, host=False, host_ip='', session=None):
             draw_ingame_shop(screen, back_button)
         elif paused:
             draw_pause_menu(screen, resume_button, skins_button, exit_button, music_slider, sfx_slider)
+            label = text(FONT_SMALL, "CHEAT CODE:", GRAY)
+            screen.blit(label, label.get_rect(center=(center_x, center_y + 115)))
+            code_box.draw(screen)
+            code_button.draw(screen)
+
+        # Нова відповідь на код - показуємо її 3 секунди
+        if current_player.get('cheat_message_id', 0) != message_id:
+            message_id = current_player['cheat_message_id']
+            message_timer = 180
+        if message_timer > 0:
+            message_timer -= 1
+            message_image = text(FONT_MEDIUM, current_player['cheat_message'], YELLOW)
+            screen.blit(message_image, message_image.get_rect(center=(center_x, center_y + 258)))
 
         pygame.display.flip()

@@ -151,11 +151,11 @@ def main_menu():
         # Логотип по центру, його нижній край - над полем нікнейма
         screen.blit(Files.logo, Files.logo.get_rect(midbottom=(SCREEN_WIDTH // 2, center_y - 215)))
         # Підпис автора в правому нижньому куті: спочатку обчислюємо його розмір
-        version_rect = FONT_SMALL.size("By noname| beta1.0")
+        version_rect = FONT_SMALL.size("By noname | beta1.0")
         version_pos = (SCREEN_WIDTH - version_rect[0] - 15, SCREEN_HEIGHT - version_rect[1] - 10)
         # Чорна тінь зі зсувом 2 px, а поверх неї білий текст
-        screen.blit(FONT_SMALL.render("By noname| beta1.0", True, BLACK), (version_pos[0] + 2, version_pos[1] + 2))
-        screen.blit(FONT_SMALL.render("By noname| beta1.0", True, WHITE), version_pos)
+        screen.blit(FONT_SMALL.render("By noname | beta1.0", True, BLACK), (version_pos[0] + 2, version_pos[1] + 2))
+        screen.blit(FONT_SMALL.render("By noname | beta1.0", True, WHITE), version_pos)
         mouse_pos = pygame.mouse.get_pos()
         for event in pygame.event.get():
             if event.type == pygame.QUIT:

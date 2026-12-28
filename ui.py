@@ -166,3 +166,27 @@ class InputBox:
             cursor_height = FONT_MEDIUM.get_height() - 6
             cursor_top = self.rect.centery - cursor_height // 2
             pygame.draw.line(screen, WHITE, (cursor_x, cursor_top), (cursor_x, cursor_top + cursor_height), 2)
+
+
+class CodeBox(InputBox):
+    """Поле для чіт-коду: лише літери та цифри, завжди великі, з обмеженою довжиною."""
+
+    def __init__(self, x, y, width, height, max_length):
+        super().__init__(x, y, width, height)
+        self.max_length = max_length
+
+    def handle_event(self, event):
+        # Зайві символи (пробіл, Enter, знаки, понад ліміт) пропускаємо
+        if event.type == pygame.KEYDOWN and event.key != pygame.K_BACKSPACE:
+            if not (self.active and event.unicode.isascii() and event.unicode.isalnum() and len(self.text) < self.max_length):
+                return
+            self.text += event.unicode.upper()
+            self.txt_surface = FONT_MEDIUM.render(self.text, True, WHITE)
+            self.last_input_time = pygame.time.get_ticks()
+            return
+        super().handle_event(event)
+
+    def clear(self):
+        """Очищає поле після відправки коду."""
+        self.text = ''
+        self.txt_surface = FONT_MEDIUM.render('', True, WHITE)

@@ -16,6 +16,7 @@ from settings import (
     TURRET_POSITIONS, TURRET_COST, MAX_TURRET_LEVEL, SHOP_POS, TURRET_ITEMS,
 )
 from entities import Turret, Trap
+from cheats import generate_codes, redeem
 
 
 # ----------------------------------------------------------------
@@ -30,6 +31,8 @@ class Multiplayer:
         self.spiders = []
         self.traps = []
         self.webs = []
+        # Коди створює лише хост; клієнти отримують їх разом зі станом гри
+        self.cheat_codes = generate_codes() if host else []
         self.wave, self.spawned_this_wave, self.last_spawn_time = 1, 0, 0
         self.BASE_HP, self.game_over = 1500, False
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -204,7 +207,11 @@ class Multiplayer:
 
             player = self.players_data[player_index]
 
-            if action_type in ['build', 'upgrade']:
+            # Введений гравцем чіт-код (сам код передається в item_type)
+            if action_type == 'cheat':
+                redeem(self.cheat_codes, player, item_type)
+
+            elif action_type in ['build', 'upgrade']:
                 # Гравець має стояти ближче ніж 150 пікселів до місця вежі
                 candidates = [pos] if pos else TURRET_POSITIONS
                 for candidate_pos in candidates:
@@ -273,6 +280,7 @@ class Multiplayer:
                     'spiders': self.spiders,
                     'traps': self.traps,
                     'webs': self.webs,
+                    'cheat_codes': self.cheat_codes,
                     'BASE_HP': self.BASE_HP,
                     'wave': self.wave,
                     'game_over': self.game_over
@@ -314,6 +322,7 @@ class Multiplayer:
                             self.turrets = state['turrets']
                             self.spiders = state['spiders']
                             self.traps = state.get('traps', [])
+                            self.cheat_codes = state.get('cheat_codes', [])
                             self.webs = state.get('webs', [])
                             self.BASE_HP = state['BASE_HP']
                             self.wave = state['wave']
