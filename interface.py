@@ -1,164 +1,203 @@
+"""Малювання ігрових панелей: покращення вежі, магазин Артура, пауза та магазин скінів.
+
+Усі функції лише малюють і (де потрібно) повертають прямокутники кнопок,
+щоб головний цикл гри міг перевірити, чи по них клікнули.
+"""
 import pygame
 
 from settings import (
-    W, H, font, sfont, lfont, user_data, SKINS, MAX_TURRET_LEVEL,
-    WHITE, BLACK, RED, GREEN, YELLOW, GRAY, ELECTRIC, GOLD_COLOR, UI_BG_COLOR,
+    SCREEN_WIDTH, SCREEN_HEIGHT, FONT_MEDIUM, FONT_SMALL, FONT_LARGE, user_data, SKINS, MAX_TURRET_LEVEL,
+    WHITE, BLACK, RED, GREEN, YELLOW, GRAY, ELECTRIC, GOLD_COLOR, UI_BG_COLOR, FPS, TURRET_ITEMS,
 )
 from assets import Files
+from cache import text, scaled, overlay
 
 
 # ---------------- Інтерфейси ----------------
-def draw_upgrade_menu(screen, turret, player_money, cx, cy):
-    panel_w, panel_h = 300, 350
-    panel_x, panel_y = W - panel_w - 20, H - panel_h - 20
+def draw_upgrade_menu(screen, turret, player_money, player_inv):
+    """Панель покращення вежі (правий нижній кут). Повертає прямокутник кнопки UPGRADE або None на макс. рівні."""
+    panel_width, panel_height = 300, 510
+    panel_x, panel_y = SCREEN_WIDTH - panel_width - 20, SCREEN_HEIGHT - panel_height - 20
 
-    surf = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
-    pygame.draw.rect(surf, UI_BG_COLOR, (0, 0, panel_w, panel_h), border_radius=15)
-    pygame.draw.rect(surf, ELECTRIC, (0, 0, panel_w, panel_h), 2, border_radius=15)
-    screen.blit(surf, (panel_x, panel_y))
+    # Напівпрозорий фон панелі з рамкою
+    panel_surface = pygame.Surface((panel_width, panel_height), pygame.SRCALPHA)
+    pygame.draw.rect(panel_surface, UI_BG_COLOR, (0, 0, panel_width, panel_height), border_radius=15)
+    pygame.draw.rect(panel_surface, ELECTRIC, (0, 0, panel_width, panel_height), 2, border_radius=15)
+    screen.blit(panel_surface, (panel_x, panel_y))
 
-    title = font.render(f"Turret LVL {turret.level}", True, YELLOW)
-    screen.blit(title, (panel_x + panel_w // 2 - title.get_width() // 2, panel_y + 15))
+    title = text(FONT_MEDIUM, f"Turret LVL {turret.level}", YELLOW)
+    screen.blit(title, (panel_x + panel_width // 2 - title.get_width() // 2, panel_y + 15))
 
-    stats = [f"Damage: {turret.get_damage()}", f"Range: {int(turret.get_range())}", f"Rate: {turret.fire_rate}"]
-    for i, txt in enumerate(stats):
-        screen.blit(sfont.render(txt, True, WHITE), (panel_x + 20, panel_y + 60 + i * 30))
+    # Поточні характеристики вежі
+    stats = [f"Damage: {turret.get_damage()}", f"Range: {int(turret.get_range())}", f"Rate: {FPS / turret.get_fire_rate():.1f}/s"]
+    for i, stat_text in enumerate(stats):
+        screen.blit(text(FONT_SMALL, stat_text, WHITE), (panel_x + 20, panel_y + 60 + i * 30))
+
+    # Три кнопки предметів під кнопкою UPGRADE; у список потрапляють лише доступні
+    item_buttons = []
+    for i, (key, item) in enumerate(TURRET_ITEMS.items()):
+        # Кожна наступна кнопка на 55 px нижче
+        rect = pygame.Rect(panel_x + 20, panel_y + 330 + i * 55, 260, 45)
+        # Скільки таких предметів має гравець
+        count = player_inv.get(key, 0)
+        # Чи вже встановлений предмет на цю вежу
+        active = key in turret.boosts
+        usable = count > 0 and not active
+        # Зелений - встановлено, колір предмета - можна використати, сірий - немає
+        color = (0, 90, 0) if active else (item['color'] if usable else (80, 80, 80))
+        pygame.draw.rect(screen, color, rect, border_radius=8)
+        pygame.draw.rect(screen, WHITE, rect, 2, border_radius=8)
+        screen.blit(scaled(getattr(Files, f"{key}_img"), 35, 35), (rect.x + 8, rect.y + 5))
+        # Напис залежить від стану кнопки
+        label = f"{item['name']}: ACTIVE" if active else f"USE {item['name']} ({count})"
+        label_image = text(FONT_SMALL, label, BLACK if usable else WHITE)
+        screen.blit(label_image, (rect.x + 55, rect.centery - label_image.get_height() // 2))
+        if usable:
+            item_buttons.append({'rect': rect, 'key': key})
 
     cost = turret.get_upgrade_cost()
     if turret.level < MAX_TURRET_LEVEL:
-        cost_txt = font.render(f"Upgrade: ${cost}", True, GREEN if player_money >= cost else RED)
-        screen.blit(cost_txt, (panel_x + panel_w // 2 - cost_txt.get_width() // 2, panel_y + 180))
+        # Ціна зелена, якщо вистачає грошей, і червона — якщо ні
+        cost_text = text(FONT_MEDIUM, f"Upgrade: ${cost}", GREEN if player_money >= cost else RED)
+        screen.blit(cost_text, (panel_x + panel_width // 2 - cost_text.get_width() // 2, panel_y + 180))
 
-        btn_rect = pygame.Rect(panel_x + 50, panel_y + 230, 200, 50)
-        col = (0, 200, 0) if btn_rect.collidepoint(pygame.mouse.get_pos()) else (0, 150, 0)
-        pygame.draw.rect(screen, col, btn_rect, border_radius=10)
-        pygame.draw.rect(screen, WHITE, btn_rect, 2, border_radius=10)
-        btx = font.render("UPGRADE", True, WHITE)
-        screen.blit(btx, (btn_rect.centerx - btx.get_width() // 2, btn_rect.centery - btx.get_height() // 2))
-        return btn_rect
+        button_rect = pygame.Rect(panel_x + 50, panel_y + 230, 200, 50)
+        button_color = (0, 200, 0) if button_rect.collidepoint(pygame.mouse.get_pos()) else (0, 150, 0)
+        pygame.draw.rect(screen, button_color, button_rect, border_radius=10)
+        pygame.draw.rect(screen, WHITE, button_rect, 2, border_radius=10)
+        button_text = text(FONT_MEDIUM, "UPGRADE", WHITE)
+        screen.blit(button_text, (button_rect.centerx - button_text.get_width() // 2, button_rect.centery - button_text.get_height() // 2))
+        return button_rect, item_buttons
     else:
-        mtx = font.render("MAX LEVEL", True, ELECTRIC)
-        screen.blit(mtx, (panel_x + panel_w // 2 - mtx.get_width() // 2, panel_y + 200))
-        return None
+        max_level_text = text(FONT_MEDIUM, "MAX LEVEL", ELECTRIC)
+        screen.blit(max_level_text, (panel_x + panel_width // 2 - max_level_text.get_width() // 2, panel_y + 200))
+        return None, item_buttons
 
 
 def draw_artur_shop_menu(screen, player_money, player_inv):
-    panel_w, panel_h = 500, 700
-    panel_x, panel_y = W // 2 - panel_w // 2, H // 2 - panel_h // 2
+    """Меню магазину Артура (пастки). Повертає список кнопок BUY: [{'rect': ..., 'key': ...}]."""
+    panel_width, panel_height = 960, 520
+    panel_x, panel_y = SCREEN_WIDTH // 2 - panel_width // 2, SCREEN_HEIGHT // 2 - panel_height // 2
 
-    surf = pygame.Surface((panel_w, panel_h), pygame.SRCALPHA)
-    pygame.draw.rect(surf, (30, 20, 10, 240), (0, 0, panel_w, panel_h), border_radius=15)
-    pygame.draw.rect(surf, GOLD_COLOR, (0, 0, panel_w, panel_h), 3, border_radius=15)
-    screen.blit(surf, (panel_x, panel_y))
+    panel_surface = pygame.Surface((panel_width, panel_height), pygame.SRCALPHA)
+    pygame.draw.rect(panel_surface, (30, 20, 10, 240), (0, 0, panel_width, panel_height), border_radius=15)
+    pygame.draw.rect(panel_surface, GOLD_COLOR, (0, 0, panel_width, panel_height), 3, border_radius=15)
+    screen.blit(panel_surface, (panel_x, panel_y))
 
-    title = font.render("ARTUR'S SHOP", True, GOLD_COLOR)
-    screen.blit(title, (panel_x + panel_w // 2 - title.get_width() // 2, panel_y + 20))
+    title = text(FONT_MEDIUM, "ARTUR'S SHOP", GOLD_COLOR)
+    screen.blit(title, (panel_x + panel_width // 2 - title.get_width() // 2, panel_y + 20))
 
+    # Товари магазину: назва, ціна, ключ в інвентарі та короткий опис
     items = [
         {'name': 'Spike', 'price': 200, 'key': 'spike', 'desc': 'Small Trap (1 use)'},
         {'name': 'Wall', 'price': 450, 'key': 'wall', 'desc': 'Blocks enemies (1000 HP)'},
         {'name': 'Mine', 'price': 700, 'key': 'mine', 'desc': 'Explodes on contact (2x DMG)'},
         {'name': 'Ground Spike', 'price': 370, 'key': 'ground_spike', 'desc': 'Damages over time (90s)'}
     ]
+    # Додаємо в магазин предмети покращення веж
+    items += [{'name': item['name'], 'price': item['price'], 'key': key, 'desc': item['desc']}
+              for key, item in TURRET_ITEMS.items()]
 
     buy_buttons = []
-    y_off = 70
-
-    for item in items:
-        item_rect = pygame.Rect(panel_x + 20, panel_y + y_off, 455, 100)
+    # Два стовпчики по 4 рядки: index // 4 - стовпчик, index % 4 - рядок
+    for index, item in enumerate(items):
+        # Картка одного товару
+        item_rect = pygame.Rect(panel_x + 20 + (index // 4) * 465, panel_y + 70 + (index % 4) * 110, 455, 100)
         pygame.draw.rect(screen, (50, 40, 30), item_rect, border_radius=10)
 
-        name_t = font.render(item['name'], True, WHITE)
-        screen.blit(name_t, (item_rect.x + 15, item_rect.y + 10))
+        name_text = text(FONT_MEDIUM, item['name'], WHITE)
+        screen.blit(name_text, (item_rect.x + 15, item_rect.y + 10))
 
-        desc_t = sfont.render(item['desc'], True, GRAY)
-        screen.blit(desc_t, (item_rect.x + 15, item_rect.y + 40))
+        desc_text = text(FONT_SMALL, item['desc'], GRAY)
+        screen.blit(desc_text, (item_rect.x + 15, item_rect.y + 40))
 
+        # Скільки таких предметів уже в інвентарі (ліміт — 10)
         count = player_inv.get(item['key'], 0)
-        inv_t = sfont.render(f"In inventory: {count}/10", True, ELECTRIC if count < 10 else RED)
-        screen.blit(inv_t, (item_rect.x + 15, item_rect.y + 65))
+        inventory_text = text(FONT_SMALL, f"In inventory: {count}/10", ELECTRIC if count < 10 else RED)
+        screen.blit(inventory_text, (item_rect.x + 15, item_rect.y + 65))
 
-        price_col = GREEN if player_money >= item['price'] and count < 10 else RED
-        price_t = font.render(f"${item['price']}", True, price_col)
-        screen.blit(price_t, (item_rect.right - 95, item_rect.y + 5))
+        price_color = GREEN if player_money >= item['price'] and count < 10 else RED
+        price_text = text(FONT_MEDIUM, f"${item['price']}", price_color)
+        screen.blit(price_text, (item_rect.right - 95, item_rect.y + 5))
 
-        btn_rect = pygame.Rect(item_rect.right - 100, item_rect.centery - 5, 90, 40)
+        # Кнопка BUY активна (золота), лише якщо вистачає грошей і є місце в інвентарі
+        button_rect = pygame.Rect(item_rect.right - 100, item_rect.centery - 5, 90, 40)
         can_buy = player_money >= item['price'] and count < 10
-        b_col = GOLD_COLOR if can_buy else (100, 100, 100)
-        pygame.draw.rect(screen, b_col, btn_rect, border_radius=5)
+        button_color = GOLD_COLOR if can_buy else (100, 100, 100)
+        pygame.draw.rect(screen, button_color, button_rect, border_radius=5)
 
-        btx = sfont.render("BUY", True, BLACK if can_buy else WHITE)
-        screen.blit(btx, (btn_rect.centerx - btx.get_width() // 2, btn_rect.centery - btx.get_height() // 2))
+        button_text = text(FONT_SMALL, "BUY", BLACK if can_buy else WHITE)
+        screen.blit(button_text, (button_rect.centerx - button_text.get_width() // 2, button_rect.centery - button_text.get_height() // 2))
 
-        buy_buttons.append({'rect': btn_rect, 'key': item['key']})
-        y_off += 110
+        buy_buttons.append({'rect': button_rect, 'key': item['key']})
 
     return buy_buttons
 
 
-def draw_pause_menu(screen, r_btn, s_btn, q_btn, music_slider, sfx_slider):
-    o = pygame.Surface((W, H), pygame.SRCALPHA)
-    o.fill((0, 0, 0, 150))
-    screen.blit(o, (0, 0))
+def draw_pause_menu(screen, resume_button, skins_button, exit_button, music_slider, sfx_slider):
+    """Меню паузи: затемнення екрана, панель, повзунки гучності та три кнопки."""
+    screen.blit(overlay(SCREEN_WIDTH, SCREEN_HEIGHT, 150), (0, 0))
 
-    mr = pygame.Rect(W // 2 - 200, H // 2 - 280, 400, 560)
-    pygame.draw.rect(screen, UI_BG_COLOR, mr, border_radius=20)
-    pygame.draw.rect(screen, ELECTRIC, mr, 3, border_radius=20)
+    menu_rect = pygame.Rect(SCREEN_WIDTH // 2 - 200, SCREEN_HEIGHT // 2 - 280, 400, 560)
+    pygame.draw.rect(screen, UI_BG_COLOR, menu_rect, border_radius=20)
+    pygame.draw.rect(screen, ELECTRIC, menu_rect, 3, border_radius=20)
 
-    t = font.render("PAUSE", True, WHITE)
-    screen.blit(t, (mr.centerx - t.get_width() // 2, mr.y + 30))
+    title_text = text(FONT_MEDIUM, "PAUSE", WHITE)
+    screen.blit(title_text, (menu_rect.centerx - title_text.get_width() // 2, menu_rect.y + 30))
 
     music_slider.draw(screen)
     sfx_slider.draw(screen)
 
-    r_btn.draw(screen)
-    s_btn.draw(screen)
-    q_btn.draw(screen)
+    resume_button.draw(screen)
+    skins_button.draw(screen)
+    exit_button.draw(screen)
 
 
-def draw_ingame_shop(screen, back_btn):
-    overlay = pygame.Surface((W, H), pygame.SRCALPHA)
-    overlay.fill((0, 0, 0, 200))
-    screen.blit(overlay, (0, 0))
-    sr = pygame.Rect(W // 2 - 400, H // 2 - 300, 800, 600)
-    pygame.draw.rect(screen, (30, 30, 40), sr, border_radius=20)
-    pygame.draw.rect(screen, GOLD_COLOR, sr, 3, border_radius=20)
+def draw_ingame_shop(screen, back_button):
+    """Магазин скінів усередині гри (відкривається з паузи). Повертає список кнопок BUY/SELECT."""
+    screen.blit(overlay(SCREEN_WIDTH, SCREEN_HEIGHT, 200), (0, 0))
+    shop_rect = pygame.Rect(SCREEN_WIDTH // 2 - 400, SCREEN_HEIGHT // 2 - 300, 800, 600)
+    pygame.draw.rect(screen, (30, 30, 40), shop_rect, border_radius=20)
+    pygame.draw.rect(screen, GOLD_COLOR, shop_rect, 3, border_radius=20)
 
-    t = lfont.render("SKIN SHOP", True, GOLD_COLOR)
-    screen.blit(t, (sr.centerx - t.get_width() // 2, sr.y + 20))
-    gt = font.render(f"Gems: {user_data.get('gems', 0)}", True, (0, 255, 255))
-    screen.blit(gt, (sr.x + 40, sr.y + 40))
+    title_text = text(FONT_LARGE, "SKIN SHOP", GOLD_COLOR)
+    screen.blit(title_text, (shop_rect.centerx - title_text.get_width() // 2, shop_rect.y + 20))
+    gems_text = text(FONT_MEDIUM, f"G: {user_data.get('gems', 0)}", (0, 255, 255))
+    screen.blit(gems_text, (shop_rect.x + 40, shop_rect.y + 40))
 
     action_buttons = []
-    y_off = 120
-    x_off = sr.x + 50
+    y_offset = 120
+    x_offset = shop_rect.x + 50
 
-    for key, data in SKINS.items():
-        ir = pygame.Rect(x_off, sr.y + y_off, 700, 100)
-        pygame.draw.rect(screen, (50, 50, 60), ir, border_radius=10)
-        img = getattr(Files, key, Files.default)
-        if img: screen.blit(pygame.transform.scale(img, (60, 60)), (ir.x + 20, ir.y + 20))
+    # Окремий рядок для кожного скіна
+    for skin_key, skin_data in SKINS.items():
+        item_rect = pygame.Rect(x_offset, shop_rect.y + y_offset, 700, 100)
+        pygame.draw.rect(screen, (50, 50, 60), item_rect, border_radius=10)
+        image = getattr(Files, skin_key, Files.default)
+        if image:
+            screen.blit(scaled(image, 60, 60), (item_rect.x + 20, item_rect.y + 20))
 
-        screen.blit(font.render(data['name'], True, WHITE), (ir.x + 100, ir.y + 35))
-        pt = sfont.render(f"Price: {data['price']}", True, YELLOW) if data['price'] > 0 else sfont.render("FREE", True, GREEN)
-        screen.blit(pt, (ir.x + 250, ir.y + 40))
+        screen.blit(text(FONT_MEDIUM, skin_data['name'], WHITE), (item_rect.x + 100, item_rect.y + 35))
+        price_text = text(FONT_SMALL, f"Price: {skin_data['price']}", YELLOW) if skin_data['price'] > 0 else text(FONT_SMALL, "FREE", GREEN)
+        screen.blit(price_text, (item_rect.x + 250, item_rect.y + 40))
 
-        br = pygame.Rect(ir.right - 150, ir.y + 25, 130, 50)
-        owned = key in user_data['owned_skins']
-        current = user_data['current_skin'] == key
+        button_rect = pygame.Rect(item_rect.right - 150, item_rect.y + 25, 130, 50)
+        owned = skin_key in user_data['owned_skins']
+        current = user_data['current_skin'] == skin_key
 
-        col = (0, 100, 0) if current else (
-            ELECTRIC if owned else (GOLD_COLOR if user_data['gems'] >= data['price'] else RED))
-        txt = "SELECTED" if current else (
-            "SELECT" if owned else ("BUY" if user_data['gems'] >= data['price'] else "NO $"))
+        # Колір і напис кнопки: SELECTED (вибрано) / SELECT (куплено) / BUY (вистачає гемів) / NO $ (не вистачає)
+        button_color = (0, 100, 0) if current else (
+            ELECTRIC if owned else (GOLD_COLOR if user_data['gems'] >= skin_data['price'] else RED))
+        button_label = "SELECTED" if current else (
+            "SELECT" if owned else ("BUY" if user_data['gems'] >= skin_data['price'] else "NO $"))
 
-        pygame.draw.rect(screen, col, br, border_radius=8)
-        ts = sfont.render(txt, True, BLACK if col == GOLD_COLOR else WHITE)
-        screen.blit(ts, (br.centerx - ts.get_width() // 2, br.centery - ts.get_height() // 2))
+        pygame.draw.rect(screen, button_color, button_rect, border_radius=8)
+        label_surface = text(FONT_SMALL, button_label, BLACK if button_color == GOLD_COLOR else WHITE)
+        screen.blit(label_surface, (button_rect.centerx - label_surface.get_width() // 2, button_rect.centery - label_surface.get_height() // 2))
 
-        action_buttons.append({'rect': br, 'key': key, 'action': 'select' if owned else 'buy', 'price': data['price']})
-        y_off += 120
+        action_buttons.append({'rect': button_rect, 'key': skin_key, 'action': 'select' if owned else 'buy', 'price': skin_data['price']})
+        y_offset += 120
 
-    back_btn.rect.topleft = (sr.centerx - 50, sr.bottom - 70)
-    back_btn.draw(screen)
+    back_button.rect.topleft = (shop_rect.centerx - 50, shop_rect.bottom - 70)
+    back_button.draw(screen)
     return action_buttons
